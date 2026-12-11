@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AWS Resource Dashboard</title>
+  <style>
+    :root { color-scheme: dark; --bg:#101827; --panel:#202c3e; --line:#334155; --muted:#9aa9bd; --text:#f4f7fb; --blue:#60a5fa; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 Inter,Segoe UI,Arial,sans-serif; }
+    header { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:22px 28px; border-bottom:1px solid var(--line); }
+    h1 { margin:0; font-size:24px; }
+    .refresh { background:var(--blue); color:#08213e; padding:11px 18px; border-radius:9px; text-decoration:none; font-weight:700; }
+    main { max-width:1440px; margin:auto; padding:24px 28px 40px; }
+    .meta { color:var(--muted); margin-bottom:22px; overflow-wrap:anywhere; }
+    .stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; margin-bottom:18px; }
+    .stat,.panel { background:var(--panel); border:1px solid #2d3a4e; border-radius:14px; }
+    .stat { padding:20px; min-height:112px; }
+    .stat span { color:var(--muted); display:block; font-size:14px; }
+    .stat strong { display:block; font-size:34px; margin-top:5px; }
+    .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+    .panel { overflow:hidden; }
+    .panel-head { display:flex; justify-content:space-between; align-items:center; padding:14px 17px; border-bottom:1px solid var(--line); }
+    h2 { font-size:16px; margin:0; }
+    .count { color:var(--muted); font-size:13px; }
+    .table-wrap { overflow-x:auto; }
+    table { width:100%; border-collapse:collapse; min-width:420px; }
+    th,td { text-align:left; padding:12px 16px; border-bottom:1px solid rgba(148,163,184,.12); white-space:nowrap; }
+    th { color:var(--muted); font-weight:600; font-size:13px; }
+    tr:last-child td { border-bottom:0; }
+    .pill { display:inline-block; padding:3px 9px; border-radius:20px; background:#35445a; font-size:12px; }
+    .running { color:#86efac; background:#16452f; } .stopped { color:#fcd34d; background:#514018; }
+    .empty { color:var(--muted); padding:18px; }
+    .error { padding:16px; background:#4b2027; border:1px solid #9f3946; border-radius:10px; margin-bottom:18px; }
+    footer { color:var(--muted); text-align:center; padding:20px; font-size:12px; }
+    @media(max-width:850px) { .stats { grid-template-columns:repeat(2,minmax(0,1fr)); } .grid { grid-template-columns:1fr; } }
+    @media(max-width:520px) { header { padding:18px; } main { padding:18px; } h1 { font-size:19px; } .stats { gap:9px; } .stat { padding:14px; } .stat strong { font-size:28px; } }
+  </style>
+</head>
+<body>
+<header>
+  <h1>AWS Resource Dashboard</h1>
+  <a class="refresh" href="{{ url_for('refresh') }}">Refresh now ↻</a>
+</header>
+<main>
+  {% if error %}
+    <div class="error"><strong>Could not load AWS data</strong><br>{{ error }}<br><br>
+      Check your AWS credentials, region, and IAM permissions, then refresh.
+    </div>
+  {% else %}
+    <div class="meta">
+      AWS Account: {{ data.account_id }} &nbsp;•&nbsp; Region: {{ data.region }}
+      &nbsp;•&nbsp; Last checked: {{ data.checked_at }}
+    </div>
+    <section class="stats">
+      <div class="stat"><span>Running EC2</span><strong>{{ data.running }}</strong></div>
+      <div class="stat"><span>Stopped EC2</span><strong>{{ data.stopped }}</strong></div>
+      <div class="stat"><span>S3 Buckets</span><strong>{{ data.buckets|length }}</strong></div>
+      <div class="stat"><span>IAM Users</span><strong>{{ data.users|length }}</strong></div>
+    </section>
+    <section class="grid">
+      <article class="panel">
+        <div class="panel-head"><h2>EC2 Instances</h2><span class="count">{{ data.instances|length }} total</span></div>
+        {% if data.instances %}
+        <div class="table-wrap"><table><thead><tr><th>Name</th><th>Instance ID</th><th>Type</th><th>State</th></tr></thead><tbody>
+        {% for item in data.instances %}<tr><td>{{ item.name }}</td><td>{{ item.id }}</td><td>{{ item.type }}</td><td><span class="pill {{ item.state }}">{{ item.state }}</span></td></tr>{% endfor %}
+        </tbody></table></div>
+        {% else %}<div class="empty">No EC2 instances found in this region.</div>{% endif %}
+      </article>
+      <article class="panel">
+        <div class="panel-head"><h2>VPCs</h2><span class="count">{{ data.vpcs|length }} total</span></div>
+        {% if data.vpcs %}
+        <div class="table-wrap"><table><thead><tr><th>Name</th><th>VPC ID</th><th>CIDR</th><th>State</th></tr></thead><tbody>
+        {% for item in data.vpcs %}<tr><td>{{ item.name }}</td><td>{{ item.id }}</td><td>{{ item.cidr }}</td><td>{{ item.state }}</td></tr>{% endfor %}
+        </tbody></table></div>
+        {% else %}<div class="empty">No VPCs found in this region.</div>{% endif %}
+      </article>
+      <article class="panel">
+        <div class="panel-head"><h2>S3 Buckets</h2><span class="count">Global</span></div>
+        {% if data.buckets %}
+        <div class="table-wrap"><table><thead><tr><th>Bucket name</th><th>Created</th></tr></thead><tbody>
+        {% for item in data.buckets %}<tr><td>{{ item.name }}</td><td>{{ item.created }}</td></tr>{% endfor %}
+        </tbody></table></div>
+        {% else %}<div class="empty">No S3 buckets found.</div>{% endif %}
+      </article>
+      <article class="panel">
+        <div class="panel-head"><h2>IAM Users</h2><span class="count">{{ data.users|length }} total</span></div>
+        {% if data.users %}
+        <div class="table-wrap"><table><thead><tr><th>Username</th><th>Created</th></tr></thead><tbody>
+        {% for item in data.users %}<tr><td>{{ item.name }}</td><td>{{ item.created }}</td></tr>{% endfor %}
+        </tbody></table></div>
+        {% else %}<div class="empty">No IAM users found.</div>{% endif %}
+      </article>
+    </section>
+  {% endif %}
+</main>
+<footer>Read-only AWS resource viewer • Uses your configured AWS identity • No access keys are stored in this app</footer>
+</body>
+</html>
